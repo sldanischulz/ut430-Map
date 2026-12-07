@@ -1,0 +1,121 @@
+{
+ "version": 1,
+ "generated": "2026-12-07",
+ "source": {
+  "municipality": "Detroit, Michigan",
+  "ozfs_version": "0.5.0",
+  "ozfs_date": "2026-12-06"
+ },
+ "lots": 51330,
+ "bounds": [
+  -83.28696,
+  42.25539,
+  -82.91545,
+  42.45004
+ ],
+ "files": {
+  "lots": "lots.geojson.gz",
+  "zoning_districts": "zoning_districts.geojson.gz",
+  "city_boundary": null,
+  "overlays": null
+ },
+ "uses": [
+  {
+   "key": "single_family_home",
+   "label": "Single Family Housing",
+   "description": "Detached single-family home. Shows the area left on the lot after the front, side and rear setbacks.",
+   "color": "#1e9e5a",
+   "file": "buildable_single_family_home.geojson.gz",
+   "footprint_file": null
+  },
+  {
+   "key": "townhome",
+   "label": "Townhomes",
+   "description": "Townhouse group. Shows the area left on the lot after the front, side and rear setbacks.",
+   "color": "#e11d74",
+   "file": "buildable_townhome.geojson.gz",
+   "footprint_file": null
+  }
+ ],
+ "zones": [
+  {
+   "code": "R1",
+   "group": "Residential",
+   "color": "#3b1fa8",
+   "count": 22898
+  },
+  {
+   "code": "R2",
+   "group": "Residential",
+   "color": "#b9650f",
+   "count": 28432
+  }
+ ],
+ "statuses": [
+  "For Sale",
+  "Vacant Land",
+  "Sales Review",
+  "Demolished",
+  "Legal Quarantine",
+  "Deal Pending",
+  "Sales Pipeline",
+  "Institutional Partner Coordination",
+  "Lease/ROE/TLA",
+  "Demo Pipeline",
+  "PDD Quarantine",
+  "Sold",
+  "Sales Hold",
+  "Warehouse",
+  "Occupied Outreach",
+  "Occupied",
+  "Demo Review",
+  "Suspected Occupied",
+  "OPDP Re-Review",
+  "Title Problem Identified",
+  "Post-Reconvey QT",
+  "OPDP External Review",
+  "Reconveyance Occupied",
+  "Occupied Rehab",
+  "NSP Quarantine",
+  "Salvage",
+  "Pre-Closing",
+  "QT Quarantine",
+  "Intake Review",
+  "Eligible for Removal",
+  "Buy Back Re-Review",
+  "Removal in Progress",
+  "Investigation Requested",
+  "Occupied Quarantine",
+  "Investigation in Process",
+  "Under Construction",
+  "For Lease",
+  "Demo Contracted",
+  "Tax Problem Identified",
+  "Equitable Transfer",
+  "Donation Review",
+  "Title Resolution In Process"
+ ],
+ "programs": [
+  "Side Lot",
+  "Inventory",
+  "Economic Development",
+  "Non-HHF Demo",
+  "Own It Now",
+  "Community Partner",
+  "Buy Back",
+  "Renovation Programs",
+  "HHF Demo",
+  "Auction",
+  "OPDP",
+  "Legal",
+  "Disposition",
+  "DLBA Owned Commercial Demo",
+  "Direct Sale"
+ ],
+ "permissions": [
+  "by right",
+  "conditional",
+  "not listed"
+ ],
+ "property_classes": {}
+}

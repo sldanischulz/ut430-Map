@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detroit Land Bank Lot Explorer</title>
+<meta name="description" content="Search Detroit Land Bank Authority properties and see what can be built on each lot under the city's zoning rules.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<style>
+:root{
+  --blue:#29abe2; --blue-dark:#1b8fc4; --green:#8cc63f;
+  --ink:#1c2630; --muted:#66727f; --line:#e4e8ec; --stripe:#f1f2f4;
+  --shadow:0 1px 3px rgba(16,24,40,.2), 0 6px 18px rgba(16,24,40,.1);
+  --sbw:380px;
+  font-family:Roboto,"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;color:var(--ink);background:#fff}
+button{font:inherit;color:inherit}
+svg{display:block}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:3px solid #0b63ce;outline-offset:2px}
+
+#app{display:flex;height:100%;overflow:hidden}
+
+/* ---------- sidebar ---------- */
+#sidebar{flex:0 0 var(--sbw);width:var(--sbw);background:#fff;overflow:hidden;transition:flex-basis .2s,width .2s;z-index:6}
+#app.collapsed #sidebar{flex-basis:0;width:0}
+.sb-inner{width:var(--sbw);height:100%;overflow-y:auto;display:flex;flex-direction:column;padding-bottom:12px}
+.brand{display:flex;align-items:center;justify-content:space-around;gap:12px;padding:18px 18px 8px;min-height:120px}
+.brand img{max-height:92px;max-width:46%;width:auto;height:auto}
+.logo-fallback{font-weight:600;color:#245;text-align:center;font-size:15px;line-height:1.25}
+.allbar{display:flex;justify-content:flex-end;gap:2px;padding:0 26px 2px}
+.allbar button{border:0;background:none;color:#47525e;width:30px;height:28px;padding:4px;cursor:pointer;border-radius:6px}
+.allbar button:hover{background:#eef1f4}
+.allbar svg{width:20px;height:20px}
+
+.acc{margin-top:14px}
+.acc-h{width:100%;display:flex;align-items:center;gap:10px;height:52px;padding:0 18px;border:0;border-top:4px solid var(--green);
+  border-radius:0 18px 18px 0;background:var(--blue);color:#fff;font-size:19px;font-weight:500;cursor:pointer;text-align:left}
+.acc-h:hover{background:var(--blue-dark)}
+.acc-h svg{width:20px;height:20px;transition:transform .15s}
+.acc-h[aria-expanded="false"] svg{transform:rotate(-90deg)}
+.acc-b{margin:0 22px 0 0;background:#fff;box-shadow:var(--shadow);border-radius:0 0 8px 0}
+.acc-b[hidden]{display:none}
+
+.row{display:flex;align-items:center;min-height:50px;padding:0 10px 0 12px;border-bottom:1px solid var(--line);gap:4px}
+.row:last-child{border-bottom:0}
+.row.lvl1{padding-left:34px}
+.row.lvl2{padding-left:58px}
+.row .name{flex:1;font-size:16px;line-height:1.25;padding:8px 0}
+.row .name small{display:block;color:var(--muted);font-size:12.5px}
+.row.na .name{color:#98a1ab}
+.row .tag{font-size:12px;color:#98a1ab;margin-right:2px}
+.chev{width:28px;height:28px;border:0;background:none;padding:4px;color:#2b3640;cursor:pointer;border-radius:6px;flex:none}
+.chev:hover{background:#eef1f4}
+.chev svg{width:20px;height:20px;transition:transform .15s}
+.chev[aria-expanded="true"] svg{transform:rotate(90deg)}
+.chev.ph{visibility:hidden}
+.eye{width:36px;height:34px;border:0;background:none;padding:6px;color:#47525e;cursor:pointer;border-radius:8px;flex:none}
+.eye:hover:not(:disabled){background:#eef1f4}
+.eye svg{width:22px;height:22px}
+.eye[aria-pressed="false"]{color:#a0a9b3}
+.eye[aria-pressed="mixed"]{color:#47525e;opacity:.6}
+.eye:disabled{cursor:default;color:#c5cbd2}
+.sw{width:15px;height:15px;border-radius:3px;flex:none;margin:0 6px 0 2px;border:1px solid rgba(0,0,0,.2)}
+.sw.line{height:0;border:0;border-top:3px solid #111;border-radius:0;margin-top:1px}
+.details{padding:2px 18px 12px 46px;color:var(--muted);font-size:13.5px;line-height:1.45;border-bottom:1px solid var(--line)}
+.details[hidden]{display:none}
+.details .legend{display:flex;align-items:center;gap:8px;margin:4px 0 6px;color:var(--ink)}
+
+/* filters */
+.filters{padding:10px 16px 14px;display:grid;gap:12px}
+.filters fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}
+.filters legend{font-weight:500;font-size:14.5px;margin-bottom:4px;padding:0}
+.rng{display:grid;grid-template-columns:78px 1fr 14px 1fr;align-items:center;gap:6px;font-size:14px}
+.rng input,.filters select{width:100%;height:34px;border:1px solid #c7cdd4;border-radius:6px;padding:0 8px;font:inherit;background:#fff}
+.rng span.dash{text-align:center;color:var(--muted)}
+.filters details{border:1px solid var(--line);border-radius:8px;padding:0 10px}
+.filters summary{cursor:pointer;min-height:38px;display:flex;align-items:center;font-weight:500;font-size:14.5px}
+.checks{display:grid;gap:2px;padding:0 0 8px;max-height:210px;overflow:auto}
+.checks label{display:flex;align-items:center;gap:8px;font-size:14px;min-height:30px}
+.checks input{width:17px;height:17px;accent-color:var(--blue-dark)}
+.checks .n{margin-left:auto;color:var(--muted);font-size:12.5px}
+.f-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.btn{border:1px solid #b7c0c9;background:#fff;border-radius:6px;height:34px;padding:0 14px;cursor:pointer}
+.btn:hover{background:#eef1f4}
+#count{font-size:13.5px;color:var(--muted)}
+
+.credit{margin-top:auto;padding:18px 20px 4px;font-size:12.5px;color:#8a949e;line-height:1.5}
+
+/* ---------- map stage ---------- */
+#stage{position:relative;flex:1;min-width:0;height:100%}
+#map{position:absolute;inset:0}
+.sb-tab{position:absolute;left:0;top:50%;transform:translateY(-50%);z-index:7;width:48px;height:148px;border:1px solid #d7dce1;border-left:0;
+  background:#fff;border-radius:0 14px 14px 0;box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#1c2630}
+.sb-tab svg{width:26px;height:26px}
+.sb-tab:hover{background:#f4f6f8}
+
+#search{position:absolute;top:26px;right:34px;width:min(640px,calc(100% - 118px));z-index:8}
+.pill{display:flex;align-items:center;height:56px;background:#fff;border-radius:28px;box-shadow:var(--shadow);border:1px solid #d9dee3}
+.pill input{flex:1;min-width:0;height:100%;border:0;background:none;padding:0 22px;font:inherit;font-size:20px;color:var(--ink);border-radius:28px 0 0 28px}
+.pill input::placeholder{color:#9aa3ad}
+.pill input:focus{outline:0}
+.pill:focus-within{outline:3px solid #0b63ce;outline-offset:2px}
+.pill .bar{width:1px;height:30px;background:#c9d0d6}
+.pill button{width:68px;height:100%;border:0;background:none;cursor:pointer;color:#4a5560;border-radius:0 28px 28px 0}
+.pill button svg{width:28px;height:28px;margin:auto}
+#sugg{list-style:none;margin:6px 0 0;padding:6px 0;background:#fff;border-radius:12px;box-shadow:var(--shadow);max-height:380px;overflow:auto}
+#sugg[hidden]{display:none}
+#sugg li{padding:9px 20px;cursor:pointer;font-size:16px;line-height:1.3}
+#sugg li small{display:block;color:var(--muted);font-size:12.5px}
+#sugg li[aria-selected="true"],#sugg li:hover{background:#e8f4fb}
+#sugg li.none{cursor:default;color:var(--muted)}
+#sugg li.none:hover{background:none}
+
+.maplibregl-ctrl-top-right{margin-top:96px}
+.maplibregl-ctrl-top-right .maplibregl-ctrl{margin-right:34px}
+
+#bm{position:absolute;right:24px;bottom:34px;z-index:8}
+#bmBtn{width:66px;height:66px;border:0;background:none;cursor:pointer;padding:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+#bmBtn:hover{transform:translateY(-1px)}
+#bmBtn svg{width:66px;height:66px}
+#bmMenu{position:absolute;right:0;bottom:76px;background:#fff;border-radius:10px;box-shadow:var(--shadow);padding:8px 6px;min-width:170px}
+#bmMenu[hidden]{display:none}
+#bmMenu strong{display:block;padding:4px 10px 6px;font-size:13px;color:var(--muted);font-weight:500}
+#bmMenu label{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:15px}
+#bmMenu label:hover{background:#eef1f4}
+
+/* popup */
+#popup{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);width:min(620px,calc(100% - 24px));max-height:min(62vh,600px);
+  background:#fff;box-shadow:0 2px 6px rgba(16,24,40,.3),0 12px 32px rgba(16,24,40,.18);z-index:9;display:flex;flex-direction:column;border-radius:3px}
+#popup[hidden]{display:none}
+#popup header{display:flex;align-items:center;gap:6px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line)}
+#popup h2{flex:1;margin:0;font-size:18px;font-weight:500;line-height:1.3;overflow-wrap:anywhere}
+#popup header button{width:32px;height:32px;border:0;background:none;padding:6px;cursor:pointer;border-radius:6px;color:#3b4651}
+#popup header button:hover{background:#eef1f4}
+#popup header svg{width:20px;height:20px}
+#popBtnCollapse[aria-expanded="false"] svg{transform:rotate(180deg)}
+.pop-body{overflow:auto;padding:4px 16px 14px}
+.pop-body[hidden]{display:none}
+.zoomto{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:8px 0;color:#245;cursor:pointer;font-size:15px}
+.zoomto svg{width:18px;height:18px}
+.zoomto:hover{text-decoration:underline}
+table.attrs{width:100%;border-collapse:collapse;font-size:15px}
+table.attrs th,table.attrs td{padding:7px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+table.attrs th{width:40%;font-weight:400}
+table.attrs tr:nth-child(odd){background:var(--stripe)}
+.pop-body h3{margin:16px 0 8px;font-size:15.5px;font-weight:600}
+.cards{display:grid;gap:10px}
+.ucard{border:1px solid #d9dee3;border-radius:8px;padding:10px 12px;font-size:14.5px;line-height:1.5}
+.ucard .uh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.ucard .uh b{font-size:15.5px}
+.badge{font-size:12.5px;border-radius:999px;padding:2px 10px;background:#e7ebef;color:#33414d;white-space:nowrap}
+.badge.ok{background:#dff3e5;color:#14532d}
+.badge.cond{background:#fdf0cf;color:#6b4a00}
+.badge.no{background:#e9ecef;color:#4d5964}
+.ucard dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:0}
+.ucard dt{color:var(--muted)}
+.ucard dd{margin:0}
+.ucard .bad{color:#9a2b1e;font-weight:500}
+.ucard .good{color:#14663a;font-weight:500}
+.note{margin:12px 0 0;font-size:12.5px;color:var(--muted);line-height:1.45}
+
+#loading{position:absolute;inset:0;z-index:20;background:rgba(255,255,255,.86);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;font-size:17px;text-align:center;padding:24px}
+#loading[hidden]{display:none}
+.spin{width:38px;height:38px;border:4px solid #cfe9f6;border-top-color:var(--blue);border-radius:50%;animation:sp 0.9s linear infinite}
+#loading.err .spin{display:none}
+#loading.err{color:#8a1f11}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}#sidebar,.acc-h svg,.chev svg{transition:none}}
+
+/* ---------- small screens: sidebar floats over the map ---------- */
+@media (max-width:800px){
+  :root{--sbw:min(88vw,360px)}
+  #sidebar{position:absolute;inset:0 auto 0 0;box-shadow:var(--shadow);transition:transform .2s}
+  #app.collapsed #sidebar{flex-basis:auto;width:var(--sbw);transform:translateX(-100%)}
+  #stage{flex:1 1 100%}
+  .sb-tab{width:38px;height:110px}
+  #app:not(.collapsed) .sb-tab{left:var(--sbw);z-index:7}
+  #search{right:12px;width:calc(100% - 64px);top:14px}
+  .pill{height:48px}.pill input{font-size:17px;padding:0 16px}.pill button{width:54px}
+  .maplibregl-ctrl-top-right{margin-top:76px}.maplibregl-ctrl-top-right .maplibregl-ctrl{margin-right:12px}
+  #bm{right:12px;bottom:24px}
+  #popup{bottom:12px;max-height:56vh}
+}
+</style>
+</head>
+<body>
+<noscript><p style="padding:24px;font-size:18px">This map needs JavaScript. Please turn it on, or try a different browser.</p></noscript>
+
+<div id="app">
+  <aside id="sidebar" aria-label="Map layers and filters">
+    <div class="sb-inner">
+      <div class="brand">
+        <!-- Put the two logo files in an assets/ folder next to this page (see the setup steps). -->
+        <img src="assets/detroit-seal.png" alt="City of Detroit" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo-fallback',textContent:this.alt}))">
+        <img src="assets/dlba-logo.png" alt="Detroit Land Bank Authority" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo-fallback',textContent:this.alt}))">
+      </div>
+      <div class="allbar">
+        <button type="button" id="showAll" aria-label="Show all layers" title="Show all layers"></button>
+        <button type="button" id="hideAll" aria-label="Hide all layers" title="Hide all layers"></button>
+      </div>
+      <div id="panels"></div>
+      <div class="credit">By Urban Tech UT430 @ U-M<br>Buildable areas are planning estimates from the zoning rules, not zoning approvals. Confirm with the City of Detroit before buying or building.</div>
+    </div>
+  </aside>
+
+  <main id="stage">
+    <div id="map" role="application" aria-label="Map of Detroit Land Bank properties"></div>
+
+    <button type="button" class="sb-tab" id="sbToggle" aria-label="Hide side panel" aria-expanded="true" aria-controls="sidebar"></button>
+
+    <form id="search" role="search" autocomplete="off">
+      <div class="pill">
+        <label class="sr-only" for="q">Search for an address</label>
+        <input id="q" type="text" placeholder="Search Address" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list" enterkeyhint="search" spellcheck="false">
+        <span class="bar" aria-hidden="true"></span>
+        <button type="submit" id="qGo" aria-label="Search"></button>
+      </div>
+      <ul id="sugg" role="listbox" aria-label="Matching addresses" hidden></ul>
+    </form>
+
+    <div id="bm">
+      <div id="bmMenu" hidden role="group" aria-label="Basemap"></div>
+      <button type="button" id="bmBtn" aria-label="Choose basemap" aria-expanded="false" aria-controls="bmMenu" title="Basemap"></button>
+    </div>
+
+    <section id="popup" role="dialog" aria-labelledby="popTitle" hidden>
+      <header>
+        <h2 id="popTitle"></h2>
+        <button type="button" id="popBtnCollapse" aria-label="Collapse details" aria-expanded="true"></button>
+        <button type="button" id="popBtnClose" aria-label="Close details"></button>
+      </header>
+      <div class="pop-body" id="popBody"></div>
+    </section>
+
+    <div id="loading" role="status"><div class="spin"></div><div id="loadMsg">Loading map data…</div></div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script>
+(() => {
+'use strict';
+
+/* ======================================================================
+   SETTINGS - the only part you normally edit
+   ====================================================================== */
+const CONFIG = {
+  dataDir: 'data/',                         // folder next to this page that holds manifest.json + the geojson files
+  view: { center: [-83.1, 42.37], zoom: 10.4 },
+  // Basemap: OpenStreetMap needs no key. For the cleaner gray CARTO maps used in the mock-ups, paste your free
+  // CARTO key between the quotes (see the setup steps). Leave it empty and only OpenStreetMap is offered.
+  cartoKey: '',
+  groupOrder: ['Residential', 'Commercial', 'Industrial', 'Other'],
+  groupsOpenByDefault: ['Residential']      // which zone groups start switched on (as in the mock-ups)
+};
+
+const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
+const CARTO_ATTR = OSM_ATTR + ' © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
+CONFIG.basemaps = [
+  ...(CONFIG.cartoKey ? [
+    { id: 'light', label: 'Light', maxzoom: 20, attribution: CARTO_ATTR, tiles: [`https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png?key=${CONFIG.cartoKey}`] },
+    { id: 'dark',  label: 'Dark',  maxzoom: 20, attribution: CARTO_ATTR, tiles: [`https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key=${CONFIG.cartoKey}`] }
+  ] : []),
+  { id: 'streets', label: 'Streets', maxzoom: 19, attribution: OSM_ATTR, tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'] }
+];
+
+/* ======================================================================
+   small helpers
+   ====================================================================== */
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') e.className = v;
+    else if (k === 'html') e.innerHTML = v;               // static strings only, never data from the files
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+}
+const fmt0 = n => Math.round(n).toLocaleString('en-US');
+const fmt1 = n => (Math.round(n * 10) / 10).toLocaleString('en-US', { maximumFractionDigits: 1 });
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const ICON = {
+  eye:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 12S5.6 5.5 12 5.5 22.5 12 22.5 12 18.4 18.5 12 18.5 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 12S5.6 5.5 12 5.5 22.5 12 22.5 12 18.4 18.5 12 18.5 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2"/><path d="M3.5 20.5l17-17"/></svg>',
+  chevR:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  chevD:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>',
+  dblL:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6l-6 6 6 6M19 6l-6 6 6 6"/></svg>',
+  dblR:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l6 6-6 6M12 6l6 6-6 6"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>',
+  close:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  caret:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
+  zoom:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6M10 7v6M7 10h6"/></svg>',
+  layers: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 30L4 44l28 14 28-14z" fill="#e8453c"/><path d="M32 20L4 34l28 14 28-14z" fill="#2b9fdb"/><path d="M32 8L4 22l28 14 28-14z" fill="#f2c10f"/></svg>'
+};
+
+/* ======================================================================
+   data loading
+   ====================================================================== */
+async function loadText(file) {
+  const res = await fetch(CONFIG.dataDir + file);
+  if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf[0] === 0x1f && buf[1] === 0x8b) {                      // gzip magic bytes: works whatever the server does
+    if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot open the data files. Please update your browser.');
+    return await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  }
+  return new TextDecoder().decode(buf);
+}
+const blobUrl = text => URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+async function optional(file) {                                    // a missing optional layer is fine
+  if (!file) return null;
+  try { return await loadText(file); } catch (e) { console.warn('Optional layer not loaded:', e.message); return null; }
+}
+function bboxOf(geom) {
+  if (!geom) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  (function walk(c) {
+    if (typeof c[0] === 'number') { if (c[0] < x0) x0 = c[0]; if (c[0] > x1) x1 = c[0]; if (c[1] < y0) y0 = c[1]; if (c[1] > y1) y1 = c[1]; }
+    else for (const k of c) walk(k);
+  })(geom.coordinates);
+  return [x0, y0, x1, y1];
+}
+
+/* ======================================================================
+   state
+   ====================================================================== */
+let M = null;                       // manifest
+const LOTS = new Map();             // parcel id -> lot properties (+ bb = bounding box)
+const LOT_LIST = [];
+const RESULTS = {};                 // use key -> Map(parcel id -> that use's properties)
+const SRC = {};                     // name -> blob url handed to MapLibre
+const vis = new Map();              // toggle id -> boolean
+const nodes = [];                   // sidebar rows that show an eye
+let map, mapReady = false, selectedId = null;
+let ST_N = 0, PG_N = 0;
+const F = { w: [null, null], d: [null, null], ar: [null, null], use: '', st: new Set(), pg: new Set() };
+
+/* ======================================================================
+   filters: one predicate for the counter, one expression for the map
+   ====================================================================== */
+const zoneOn = () => new Set((M ? M.zones : []).filter(z => vis.get('zone:' + z.code)).map(z => z.code));
+const inRange = (v, [lo, hi]) => (lo == null && hi == null) ? true : v == null ? false : (lo == null || v >= lo) && (hi == null || v <= hi);
+
+function lotPasses(p, zones) {
+  if (!zones.has(p.z)) return false;
+  if (!inRange(p.w, F.w) || !inRange(p.d, F.d) || !inRange(p.ar, F.ar)) return false;
+  if (F.use && !(p.ok || '').includes('|' + F.use + '|')) return false;
+  if (F.st.size < ST_N && !F.st.has(p.st)) return false;
+  if (F.pg.size < PG_N && !F.pg.has(p.pg)) return false;
+  return true;
+}
+function buildFilter() {
+  const f = ['all'];
+  const zones = [...zoneOn()];
+  f.push(zones.length ? ['in', ['get', 'z'], ['literal', zones]] : ['==', ['get', 'z'], '__none__']);
+  for (const [key, [lo, hi]] of [['w', F.w], ['d', F.d], ['ar', F.ar]]) {
+    if (lo != null) f.push(['all', ['has', key], ['>=', ['get', key], lo]]);
+    if (hi != null) f.push(['all', ['has', key], ['<=', ['get', key], hi]]);
+  }
+  if (F.use) f.push(['in', '|' + F.use + '|', ['coalesce', ['get', 'ok'], '']]);
+  if (F.st.size < ST_N) f.push(F.st.size ? ['in', ['get', 'st'], ['literal', [...F.st]]] : ['==', ['get', 'st'], -1]);
+  if (F.pg.size < PG_N) f.push(F.pg.size ? ['in', ['get', 'pg'], ['literal', [...F.pg]]] : ['==', ['get', 'pg'], -1]);
+  return f;
+}
+function updateCount() {
+  const zones = zoneOn();
+  let n = 0;
+  for (const p of LOT_LIST) if (lotPasses(p, zones)) n++;
+  const el = $('#count');
+  if (el) el.textContent = `${n.toLocaleString('en-US')} of ${LOT_LIST.length.toLocaleString('en-US')} lots shown`;
+}
+
+/* ======================================================================
+   map layers
+   ====================================================================== */
+function setVis(id, on) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); }
+function setFlt(id, flt) { if (map.getLayer(id)) map.setFilter(id, flt); }
+
+function applyMap() {
+  if (!mapReady) return;
+  const flt = buildFilter();
+  setVis('zoning-fill', vis.get('admin:zoning')); setVis('zoning-line', vis.get('admin:zoning'));
+  setVis('overlays-fill', vis.get('admin:overlays')); setVis('overlays-line', vis.get('admin:overlays'));
+  setVis('city-line', vis.get('admin:city'));
+  setFlt('lots-fill', flt); setFlt('lots-line', flt);
+  for (const u of M.uses) {
+    for (const part of ['fill', 'line']) { setVis(`b-${u.key}-${part}`, vis.get('use:' + u.key)); setFlt(`b-${u.key}-${part}`, flt); }
+    if (u.footprint_file) for (const part of ['fill', 'line']) { setVis(`f-${u.key}-${part}`, vis.get('foot:' + u.key)); setFlt(`f-${u.key}-${part}`, flt); }
+  }
+  updateCount();
+}
+
+function addMapLayers() {
+  const add = (layer) => map.addLayer(layer);
+  const zoneColors = ['match', ['get', 'z']];
+  for (const z of M.zones) zoneColors.push(z.code, z.color);
+  zoneColors.push('#888888');
+  const zc = M.zones.length ? zoneColors : '#888888';
+  const hide = { visibility: 'none' };
+
+  if (SRC.zoning) {
+    map.addSource('zoning', { type: 'geojson', data: SRC.zoning });
+    add({ id: 'zoning-fill', type: 'fill', source: 'zoning', layout: hide, paint: { 'fill-color': ['get', 'c'], 'fill-opacity': 0.2 } });
+    add({ id: 'zoning-line', type: 'line', source: 'zoning', layout: hide, paint: { 'line-color': '#4c5762', 'line-width': 1 } });
+  }
+  if (SRC.overlays) {
+    map.addSource('overlays', { type: 'geojson', data: SRC.overlays });
+    add({ id: 'overlays-fill', type: 'fill', source: 'overlays', layout: hide, paint: { 'fill-color': '#7b3fa0', 'fill-opacity': 0.14 } });
+    add({ id: 'overlays-line', type: 'line', source: 'overlays', layout: hide, paint: { 'line-color': '#7b3fa0', 'line-width': 1.6, 'line-dasharray': [3, 2] } });
+  }
+  map.addSource('lots', { type: 'geojson', data: SRC.lots, maxzoom: 16 });
+  add({ id: 'lots-fill', type: 'fill', source: 'lots', paint: { 'fill-color': zc, 'fill-opacity': 0.42 } });
+  add({ id: 'lots-line', type: 'line', source: 'lots', paint: { 'line-color': zc, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 15, 1, 18, 1.8] } });
+
+  for (const u of M.uses) {
+    map.addSource('b-' + u.key, { type: 'geojson', data: SRC['b-' + u.key], maxzoom: 16 });
+    add({ id: `b-${u.key}-fill`, type: 'fill', source: 'b-' + u.key, paint: { 'fill-color': u.color, 'fill-opacity': 0.62 } });
+    add({ id: `b-${u.key}-line`, type: 'line', source: 'b-' + u.key, paint: { 'line-color': u.color, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 18, 1.4] } });
+  }
+  for (const u of M.uses) if (u.footprint_file && SRC['f-' + u.key]) {
+    map.addSource('f-' + u.key, { type: 'geojson', data: SRC['f-' + u.key], maxzoom: 16 });
+    add({ id: `f-${u.key}-fill`, type: 'fill', source: 'f-' + u.key, layout: hide, paint: { 'fill-color': u.color, 'fill-opacity': 0.9 } });
+    add({ id: `f-${u.key}-line`, type: 'line', source: 'f-' + u.key, layout: hide, paint: { 'line-color': '#1c2630', 'line-width': 1 } });
+  }
+
+  // highlight for the selected lot: the lot outline plus its buildable area for every use (even if that layer is switched off)
+  const none = ['==', ['get', 'id'], ''];
+  add({ id: 'sel-halo', type: 'line', source: 'lots', filter: none, paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.9 } });
+  for (const u of M.uses) add({ id: 'sel-b-' + u.key, type: 'line', source: 'b-' + u.key, filter: none, paint: { 'line-color': u.color, 'line-width': 3, 'line-dasharray': [2, 1.4] } });
+  add({ id: 'sel-lot', type: 'line', source: 'lots', filter: none, paint: { 'line-color': '#111111', 'line-width': 3 } });
+
+  if (SRC.city) {
+    map.addSource('city', { type: 'geojson', data: SRC.city });
+    add({ id: 'city-line', type: 'line', source: 'city', paint: { 'line-color': '#000000', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.6, 14, 3] } });
+  }
+}
+const clickLayers = () => ['lots-fill', ...M.uses.flatMap(u => [`b-${u.key}-fill`, `f-${u.key}-fill`])].filter(id => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
+const hitBox = pt => [[pt.x - 5, pt.y - 5], [pt.x + 5, pt.y + 5]];
+
+/* ======================================================================
+   sidebar
+   ====================================================================== */
+function toggleRow({ id, label, sub, color, line, lvl = 0, kids = null, details = null, disabled = false, open = false }) {
+  const detId = 'd-' + id.replace(/\W+/g, '_');
+  const chev = h('button', { type: 'button', class: 'chev' + (details != null || kids ? '' : ' ph'), 'aria-expanded': String(open), 'aria-label': `Show details for ${label}`, 'aria-controls': detId, html: ICON.chevR });
+  const eye = h('button', { type: 'button', class: 'eye', 'aria-pressed': 'false', 'aria-label': `Show ${label} on the map`, disabled });
+  const row = h('div', { class: `row lvl${lvl}` + (disabled ? ' na' : '') },
+    chev, color ? h('span', { class: 'sw' + (line ? ' line' : ''), style: line ? `border-top-color:${color}` : `background:${color}` }) : null,
+    h('div', { class: 'name' }, label, sub ? h('small', {}, sub) : null),
+    disabled ? h('span', { class: 'tag' }, 'Not available') : eye);
+  const body = details != null ? h('div', { class: 'details', id: detId, hidden: !open }, details) : null;
+  const node = { id, eye, kids, label, disabled };
+  nodes.push(node);
+  if (details != null) chev.addEventListener('click', () => { const o = chev.getAttribute('aria-expanded') === 'true'; chev.setAttribute('aria-expanded', String(!o)); body.hidden = o; });
+  eye.addEventListener('click', () => {
+    if (kids) { const on = !kids.every(k => vis.get(k)); kids.forEach(k => vis.set(k, on)); }
+    else vis.set(id, !vis.get(id));
+    syncEyes(); applyMap();
+  });
+  return { row, body, node };
+}
+function syncEyes() {
+  for (const n of nodes) {
+    let state;
+    if (n.disabled) state = false;
+    else if (n.kids) { const on = n.kids.filter(k => vis.get(k)).length; state = on === 0 ? false : on === n.kids.length ? true : 'mixed'; }
+    else state = !!vis.get(n.id);
+    n.eye.setAttribute('aria-pressed', String(state));
+    n.eye.innerHTML = state === false ? ICON.eyeOff : ICON.eye;
+    n.eye.setAttribute('aria-label', `${state === true ? 'Hide' : 'Show'} ${n.label} ${state === true ? 'on' : 'on'} the map`.replace('Hide', 'Hide').replace(/ on on /, ' on '));
+  }
+}
+function accordion(title, bodyEls, open = true) {
+  const id = 'acc-' + title.replace(/\W+/g, '_');
+  const body = h('div', { class: 'acc-b', id, hidden: !open }, bodyEls);
+  const head = h('button', { type: 'button', class: 'acc-h', 'aria-expanded': String(open), 'aria-controls': id, html: ICON.chevD + '<span></span>' });
+  head.lastChild.textContent = title;
+  head.addEventListener('click', () => { const o = head.getAttribute('aria-expanded') === 'true'; head.setAttribute('aria-expanded', String(!o)); body.hidden = o; });
+  return h('section', { class: 'acc' }, head, body);
+}
+
+function buildSidebar() {
+  const panels = $('#panels');
+  panels.replaceChildren();
+
+  // --- Administrative boundaries
+  const adm = [];
+  const items = [
+    { id: 'admin:city', label: 'Detroit City Boundary', has: !!SRC.city, line: true, color: '#000', info: 'City limits.' },
+    { id: 'admin:zoning', label: 'Zoning Districts', has: !!SRC.zoning, info: 'Official zoning district areas, shaded by district.' },
+    { id: 'admin:overlays', label: 'District Overlays', has: !!SRC.overlays, line: true, color: '#7b3fa0', info: 'Special overlay districts.' }
+  ];
+  for (const it of items) {
+    if (!vis.has(it.id)) vis.set(it.id, it.id === 'admin:city' && it.has);
+    const r = toggleRow({ id: it.id, label: it.label, color: it.has ? it.color : null, line: it.line, disabled: !it.has, details: it.has ? it.info : null });
+    adm.push(r.row, r.body);
+  }
+  panels.append(accordion('Administrative Boundaries', adm));
+
+  // --- Zoning districts (lots coloured by zone)
+  const zoneEls = [];
+  const byGroup = {};
+  for (const z of M.zones) (byGroup[z.group] ||= []).push(z);
+  const groups = [...CONFIG.groupOrder.filter(g => byGroup[g]), ...Object.keys(byGroup).filter(g => !CONFIG.groupOrder.includes(g))];
+  for (const g of groups) {
+    const open = CONFIG.groupsOpenByDefault.includes(g);
+    const ids = byGroup[g].map(z => 'zone:' + z.code);
+    ids.forEach(i => { if (!vis.has(i)) vis.set(i, open); });
+    const parent = toggleRow({ id: 'group:' + g, label: g, kids: ids, details: '', open });
+    parent.body.className = 'zone-kids';            // wrapper that holds the child rows
+    parent.body.replaceChildren(...byGroup[g].map(z => {
+      const r = toggleRow({ id: 'zone:' + z.code, label: z.code, sub: `${z.count.toLocaleString('en-US')} lots`, color: z.color, lvl: 2 });
+      return r.row;
+    }));
+    parent.body.style.cssText = 'padding:0;border:0';
+    zoneEls.push(parent.row, parent.body);
+  }
+  panels.append(accordion('Zoning Districts', zoneEls));
+
+  // --- Use (buildable areas)
+  const useEls = [];
+  M.uses.forEach((u, i) => {
+    if (!vis.has('use:' + u.key)) vis.set('use:' + u.key, i === 0);
+    const det = [h('div', { class: 'legend' }, h('span', { class: 'sw', style: `background:${u.color}` }), 'Buildable area after setbacks'), u.description || ''];
+    const r = toggleRow({ id: 'use:' + u.key, label: u.label, color: u.color, details: det });
+    useEls.push(r.row, r.body);
+    if (u.footprint_file && SRC['f-' + u.key]) {
+      if (!vis.has('foot:' + u.key)) vis.set('foot:' + u.key, false);
+      const f = toggleRow({ id: 'foot:' + u.key, label: 'Largest building footprint', sub: 'Limited by max lot coverage', color: u.color, lvl: 1 });
+      useEls.push(f.row);
+    }
+  });
+  panels.append(accordion('Use', useEls));
+
+  // --- Filters
+  panels.append(accordion('Filters', [buildFilters()], false));
+  syncEyes();
+}
+
+function buildFilters() {
+  const range = (key, label, unit) => {
+    const lo = h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', placeholder: 'Min', 'aria-label': `Minimum ${label} ${unit}` });
+    const hi = h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', placeholder: 'Max', 'aria-label': `Maximum ${label} ${unit}` });
+    const upd = () => { const g = v => v.value === '' ? null : Number(v.value); F[key] = [g(lo), g(hi)]; applyMap(); };
+    lo.addEventListener('input', upd); hi.addEventListener('input', upd);
+    return { el: h('div', { class: 'rng' }, h('span', {}, label), lo, h('span', { class: 'dash', 'aria-hidden': 'true' }, '–'), hi), lo, hi };
+  };
+  const rw = range('w', 'Width', '(ft)'), rd = range('d', 'Depth', '(ft)'), ra = range('ar', 'Area', '(sq ft)');
+
+  const sel = h('select', { id: 'fUse' }, h('option', { value: '' }, 'Any'), M.uses.map(u => h('option', { value: u.key }, u.label)));
+  sel.addEventListener('change', () => { F.use = sel.value; applyMap(); });
+
+  const countBy = key => { const c = {}; for (const p of LOT_LIST) c[p[key]] = (c[p[key]] || 0) + 1; return c; };
+  const checkGroup = (title, names, key, set) => {
+    const counts = countBy(key);
+    const boxes = names.map((name, i) => {
+      const cb = h('input', { type: 'checkbox', checked: true });
+      cb.addEventListener('change', () => { cb.checked ? set.add(i) : set.delete(i); applyMap(); });
+      return { cb, el: h('label', {}, cb, h('span', {}, name), h('span', { class: 'n' }, (counts[i] || 0).toLocaleString('en-US'))) };
+    });
+    const all = h('button', { type: 'button', class: 'btn', onclick: () => { boxes.forEach((b, i) => { b.cb.checked = true; set.add(i); }); applyMap(); } }, 'All');
+    const none = h('button', { type: 'button', class: 'btn', onclick: () => { boxes.forEach(b => { b.cb.checked = false; }); set.clear(); applyMap(); } }, 'None');
+    return { el: h('details', {}, h('summary', {}, title), h('div', { class: 'f-actions', style: 'padding-bottom:8px' }, all, none), h('div', { class: 'checks' }, boxes.map(b => b.el))), boxes };
+  };
+  const stG = checkGroup('Status', M.statuses, 'st', F.st);
+  const pgG = checkGroup('Program', M.programs, 'pg', F.pg);
+
+  const reset = h('button', { type: 'button', class: 'btn', onclick: () => {
+    [rw, rd, ra].forEach(r => { r.lo.value = ''; r.hi.value = ''; });
+    F.w = [null, null]; F.d = [null, null]; F.ar = [null, null]; F.use = ''; sel.value = '';
+    M.statuses.forEach((_, i) => F.st.add(i)); M.programs.forEach((_, i) => F.pg.add(i));
+    stG.boxes.forEach(b => { b.cb.checked = true; }); pgG.boxes.forEach(b => { b.cb.checked = true; });
+    applyMap();
+  } }, 'Reset filters');
+
+  return h('div', { class: 'filters' },
+    h('fieldset', {}, h('legend', {}, 'Lot size'), rw.el, rd.el, ra.el),
+    h('fieldset', {}, h('legend', {}, h('label', { for: 'fUse' }, 'Meets the zoning minimum lot size for')), sel),
+    stG.el, pgG.el,
+    h('div', { class: 'f-actions' }, reset, h('span', { id: 'count', 'aria-live': 'polite' })));
+}
+
+/* ======================================================================
+   popup + selection
+   ====================================================================== */
+function zoomTo(p) {
+  if (!p.bb) return;
+  const [x0, y0, x1, y1] = p.bb;
+  map.fitBounds([[x0, y0], [x1, y1]], {
+    padding: { top: 100, left: 50, right: 50, bottom: Math.min(Math.round(innerHeight * 0.55), 480) },
+    maxZoom: 19.5, duration: reduceMotion ? 0 : 800
+  });
+}
+function selectLot(id, { fly = false } = {}) {
+  const p = LOTS.get(id);
+  if (!p) return false;
+  selectedId = id;
+  const sel = ['==', ['get', 'id'], id];
+  for (const l of ['sel-halo', 'sel-lot', ...M.uses.map(u => 'sel-b-' + u.key)]) setFlt(l, sel);
+  renderPopup(p);
+  try { history.replaceState(null, '', '#p=' + encodeURIComponent(id)); } catch (e) { /* file:// */ }
+  if (fly) zoomTo(p);
+  return true;
+}
+function clearSelection() {
+  selectedId = null;
+  const none = ['==', ['get', 'id'], ''];
+  for (const l of ['sel-halo', 'sel-lot', ...M.uses.map(u => 'sel-b-' + u.key)]) setFlt(l, none);
+  $('#popup').hidden = true;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* file:// */ }
+}
+
+function renderPopup(p) {
+  const program = M.programs[p.pg];
+  $('#popTitle').textContent = (p.a || 'Parcel ' + p.id) + (program && program !== 'Unknown' ? ' - ' + program : '');
+  const pcLabel = p.pc ? (M.property_classes[p.pc] ? `${p.pc} - ${M.property_classes[p.pc]}` : p.pc) : '';
+  const rows = [
+    ['Address', p.a], ['Parcel ID', p.id], ['Status', M.statuses[p.st] !== 'Unknown' ? M.statuses[p.st] : ''], ['Program', program !== 'Unknown' ? program : ''],
+    ['Sale status', p.ss], ['Council District', p.cd], ['Neighborhood', p.n], ['Zoned As', p.z], ['Property Class', pcLabel],
+    ['Lot Width', p.w != null ? fmt1(p.w) + ' ft' : ''], ['Lot Depth', p.d != null ? fmt1(p.d) + ' ft' : ''],
+    ['Lot Area', p.ar != null ? `${fmt0(p.ar)} sq ft (${(p.ar / 43560).toFixed(2)} acres)` : ''],
+    ['Front Yard Faces', p.fc]
+  ].filter(r => r[1] !== '' && r[1] != null);
+
+  const table = h('table', { class: 'attrs' }, h('tbody', {}, rows.map(([k, v]) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, String(v))))));
+  const cards = M.uses.map(u => useCard(u, p));
+  const link = p.url ? h('p', { class: 'note' }, h('a', { href: p.url, target: '_blank', rel: 'noopener' }, 'View this property on the Land Bank site')) : null;
+
+  $('#popBody').replaceChildren(
+    h('button', { type: 'button', class: 'zoomto', html: ICON.zoom + '<span>Zoom to</span>', onclick: () => zoomTo(p) }),
+    table,
+    h('h3', {}, 'What can be built here'),
+    h('div', { class: 'cards' }, cards),
+    h('p', { class: 'note' }, 'Planning estimate from the zoning rules for this lot\'s shape and district. It does not include corner-lot rules, neighboring-building setbacks, historic districts, or other overlays. Confirm with the City of Detroit before buying or building.'),
+    link);
+  $('#popBody').hidden = false;
+  $('#popBtnCollapse').setAttribute('aria-expanded', 'true');
+  $('#popup').hidden = false;
+  $('#popBody').scrollTop = 0;
+}
+
+function useCard(u, p) {
+  const r = RESULTS[u.key] && RESULTS[u.key].get(p.id);
+  const head = (badge, cls) => h('div', { class: 'uh' }, h('span', { class: 'sw', style: `background:${u.color}` }), h('b', {}, u.label), h('span', { class: 'badge ' + cls }, badge));
+  if (!r) return h('div', { class: 'ucard' }, head('Not listed for ' + p.z, 'no'), h('div', {}, 'The zoning rules used here do not list this use in the ' + p.z + ' district.'));
+  if (r.pm === 2) return h('div', { class: 'ucard' }, head('Not allowed in ' + p.z, 'no'), h('div', {}, 'The zoning rules do not list this use as allowed in the ' + p.z + ' district.'));
+
+  const permitted = r.pm === 0 ? ['Allowed by right', 'ok'] : ['Conditional use' + (r.spr ? ' (site plan review)' : ''), 'cond'];
+  const dl = [];
+  const add = (k, v) => { dl.push(h('dt', {}, k), h('dd', {}, v)); };
+  add('Buildable area', r.b > 0 ? `${fmt0(r.b)} sq ft after setbacks` : h('span', { class: 'bad' }, 'None - the setbacks use up the whole lot'));
+  if (r.b > 0 && r.f != null) add('Largest building footprint', `${fmt0(r.f)} sq ft ` + (r.lm === 1 ? `(capped by ${fmt1(r.mc)}% lot coverage)` : '(limited by the setbacks)'));
+  if (r.fb != null) add('Setbacks', `front ${fmt1(r.fb)} ft, sides ${fmt1(r.sl)} / ${fmt1(r.sr)} ft, rear ${fmt1(r.rb)} ft`);
+  if (r.na != null || r.nw != null) {
+    const bits = [];
+    if (r.na != null) bits.push(h('span', { class: r.oa ? 'good' : 'bad' }, `${r.oa ? '✓' : '✗'} area ${fmt0(p.ar)} of ${fmt0(r.na)} sq ft`));
+    if (r.nw != null) bits.push(h('span', { class: r.ow ? 'good' : 'bad' }, `${r.ow ? '✓' : '✗'} width ${fmt1(p.w)} of ${fmt1(r.nw)} ft`));
+    add('Minimum lot size', bits.flatMap((b, i) => i ? [' · ', b] : [b]));
+  }
+  if (r.mh != null) add('Max height', fmt1(r.mh) + ' ft');
+  return h('div', { class: 'ucard' }, head(permitted[0], permitted[1]), h('dl', {}, dl));
+}
+
+/* ======================================================================
+   address search
+   ====================================================================== */
+const ABBR = { street: 'st', avenue: 'ave', court: 'ct', drive: 'dr', road: 'rd', boulevard: 'blvd', place: 'pl', lane: 'ln', highway: 'hwy', east: 'e', west: 'w', north: 'n', south: 's' };
+const norm = s => String(s).toLowerCase().replace(/[.,#]/g, ' ').replace(/\b(street|avenue|court|drive|road|boulevard|place|lane|highway|east|west|north|south)\b/g, m => ABBR[m]).replace(/\s+/g, ' ').trim();
+let INDEX = [], matches = [], active = -1;
+
+function suggest(q) {
+  const nq = norm(q);
+  if (!nq) return [];
+  const toks = nq.split(' ');
+  const out = [];
+  for (const e of INDEX) {
+    if (toks.every(t => e.key.includes(t))) { out.push(e); if (out.length >= 400) break; }
+  }
+  out.sort((a, b) => (b.key.startsWith(nq) - a.key.startsWith(nq)) || a.key.length - b.key.length || a.key.localeCompare(b.key, 'en', { numeric: true }));
+  return out.slice(0, 8);
+}
+function showSuggestions(list, q) {
+  const ul = $('#sugg');
+  ul.replaceChildren();
+  matches = list; active = -1;
+  if (!q.trim()) { ul.hidden = true; $('#q').setAttribute('aria-expanded', 'false'); return; }
+  if (!list.length) ul.append(h('li', { class: 'none', role: 'option', 'aria-disabled': 'true' }, 'No matching Land Bank property'));
+  list.forEach((e, i) => ul.append(h('li', { role: 'option', id: 'opt' + i, 'aria-selected': 'false', onmousedown: ev => { ev.preventDefault(); choose(i); } },
+    e.a, e.n ? h('small', {}, e.n + (e.z ? ' · ' + e.z : '')) : null)));
+  ul.hidden = false; $('#q').setAttribute('aria-expanded', 'true');
+}
+function setActive(i) {
+  const opts = [...$('#sugg').querySelectorAll('li[role=option]:not(.none)')];
+  if (!opts.length) return;
+  active = (i + opts.length) % opts.length;
+  opts.forEach((o, k) => o.setAttribute('aria-selected', String(k === active)));
+  $('#q').setAttribute('aria-activedescendant', 'opt' + active);
+  opts[active].scrollIntoView({ block: 'nearest' });
+}
+function choose(i) {
+  const e = matches[i];
+  if (!e) return;
+  $('#q').value = e.a;
+  $('#sugg').hidden = true; $('#q').setAttribute('aria-expanded', 'false');
+  selectLot(e.id, { fly: true });
+  $('#q').blur();
+}
+function wireSearch() {
+  INDEX = LOT_LIST.filter(p => p.a).map(p => ({ id: p.id, a: p.a, n: p.n, z: p.z, key: norm(p.a) }));
+  const q = $('#q');
+  let t;
+  q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => showSuggestions(suggest(q.value), q.value), 70); });
+  q.addEventListener('keydown', ev => {
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); setActive(active + 1); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); setActive(active - 1); }
+    else if (ev.key === 'Escape') { $('#sugg').hidden = true; q.setAttribute('aria-expanded', 'false'); }
+  });
+  q.addEventListener('focus', () => { if (q.value.trim()) showSuggestions(suggest(q.value), q.value); });
+  q.addEventListener('blur', () => setTimeout(() => { $('#sugg').hidden = true; q.setAttribute('aria-expanded', 'false'); }, 120));
+  $('#search').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const list = suggest(q.value);
+    showSuggestions(list, q.value);
+    if (list.length) choose(active >= 0 ? active : 0);
+  });
+}
+
+/* ======================================================================
+   boot
+   ====================================================================== */
+function setLoading(msg, err) {
+  const el = $('#loading');
+  el.hidden = !msg; el.classList.toggle('err', !!err);
+  if (msg) $('#loadMsg').textContent = msg;
+}
+
+function buildBasemaps() {
+  const sources = {}, layers = [];
+  CONFIG.basemaps.forEach((b, i) => {
+    sources['bm-' + b.id] = { type: 'raster', tiles: b.tiles, tileSize: 256, maxzoom: b.maxzoom, attribution: b.attribution };
+    layers.push({ id: 'bm-' + b.id, type: 'raster', source: 'bm-' + b.id, layout: { visibility: i === 0 ? 'visible' : 'none' } });
+  });
+  return { version: 8, sources, layers };
+}
+function wireBasemapMenu() {
+  const menu = $('#bmMenu'), btn = $('#bmBtn');
+  btn.innerHTML = ICON.layers;
+  menu.append(h('strong', {}, 'Basemap'));
+  CONFIG.basemaps.forEach((b, i) => {
+    const r = h('input', { type: 'radio', name: 'bm', value: b.id, checked: i === 0 });
+    r.addEventListener('change', () => CONFIG.basemaps.forEach(x => map.setLayoutProperty('bm-' + x.id, 'visibility', x.id === b.id ? 'visible' : 'none')));
+    menu.append(h('label', {}, r, b.label));
+  });
+  btn.addEventListener('click', () => { const o = menu.hidden; menu.hidden = !o; btn.setAttribute('aria-expanded', String(o)); });
+}
+
+function wireChrome() {
+  $('#showAll').innerHTML = ICON.eye; $('#hideAll').innerHTML = ICON.eyeOff;
+  const setAll = on => { for (const k of [...vis.keys()]) { if (k.startsWith('admin:') && !SRC[k.slice(6) === 'city' ? 'city' : k.slice(6)]) continue; vis.set(k, on); } syncEyes(); applyMap(); };
+  $('#showAll').addEventListener('click', () => setAll(true));
+  $('#hideAll').addEventListener('click', () => setAll(false));
+
+  const app = $('#app'), tab = $('#sbToggle');
+  const setCollapsed = c => {
+    app.classList.toggle('collapsed', c);
+    tab.innerHTML = c ? ICON.dblR : ICON.dblL;
+    tab.setAttribute('aria-expanded', String(!c)); tab.setAttribute('aria-label', c ? 'Show side panel' : 'Hide side panel');
+  };
+  tab.addEventListener('click', () => setCollapsed(!app.classList.contains('collapsed')));
+  setCollapsed(matchMedia('(max-width: 800px)').matches);
+
+  $('#qGo').innerHTML = ICON.search;
+  $('#popBtnClose').innerHTML = ICON.close; $('#popBtnClose').addEventListener('click', clearSelection);
+  $('#popBtnCollapse').innerHTML = ICON.caret;
+  $('#popBtnCollapse').addEventListener('click', () => { const o = $('#popBody').hidden; $('#popBody').hidden = !o; $('#popBtnCollapse').setAttribute('aria-expanded', String(o)); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#bmMenu').hidden) { $('#bmMenu').hidden = true; $('#bmBtn').setAttribute('aria-expanded', 'false'); } else if (!$('#popup').hidden && document.activeElement !== $('#q')) clearSelection(); } });
+  new ResizeObserver(() => map && map.resize()).observe($('#stage'));
+}
+
+async function main() {
+  if (typeof maplibregl === 'undefined') { setLoading('The map library could not be loaded. Check your internet connection and reload.', true); return; }
+
+  map = new maplibregl.Map({ container: 'map', style: buildBasemaps(), center: CONFIG.view.center, zoom: CONFIG.view.zoom, attributionControl: false, dragRotate: false, pitchWithRotate: false, maxZoom: 20 });
+  map.touchZoomRotate.disableRotation();
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  const mapLoaded = new Promise(res => map.on('load', res));
+  wireBasemapMenu();
+
+  try {
+    setLoading('Loading map data…');
+    M = JSON.parse(await loadText('manifest.json'));
+    ST_N = M.statuses.length; PG_N = M.programs.length;
+    M.statuses.forEach((_, i) => F.st.add(i)); M.programs.forEach((_, i) => F.pg.add(i));
+
+    let done = 0;
+    const total = 1 + M.uses.length + (M.uses.some(u => u.footprint_file) ? M.uses.length : 0);
+    const tick = () => setLoading(`Loading map data… (${++done} of ${total})`);
+
+    const lotsP = loadText(M.files.lots).then(t => { tick(); return t; });
+    const useP = M.uses.map(u => loadText(u.file).then(t => { tick(); return t; }));
+    const footP = M.uses.map(u => u.footprint_file ? loadText(u.footprint_file).then(t => { tick(); return t; }).catch(() => null) : null);
+    const [zoningT, cityT, overlayT] = await Promise.all([optional(M.files.zoning_districts), optional(M.files.city_boundary), optional(M.files.overlays)]);
+
+    const lotsText = await lotsP;
+    SRC.lots = blobUrl(lotsText);
+    for (const f of JSON.parse(lotsText).features) { const p = f.properties; p.bb = bboxOf(f.geometry); LOTS.set(p.id, p); LOT_LIST.push(p); }
+
+    for (let i = 0; i < M.uses.length; i++) {
+      const u = M.uses[i], text = await useP[i];
+      SRC['b-' + u.key] = blobUrl(text);
+      const mp = (RESULTS[u.key] = new Map());
+      for (const f of JSON.parse(text).features) mp.set(f.properties.id, f.properties);
+      if (footP[i]) { const ft = await footP[i]; if (ft) SRC['f-' + u.key] = blobUrl(ft); }
+    }
+    if (zoningT) SRC.zoning = blobUrl(zoningT);
+    if (cityT) SRC.city = blobUrl(cityT);
+    if (overlayT) SRC.overlays = blobUrl(overlayT);
+
+    await mapLoaded;
+    wireChrome();
+    buildSidebar();
+    addMapLayers();
+    mapReady = true;
+    applyMap();
+    wireSearch();
+
+    // first view: the city if we have its outline, otherwise wherever the lots are
+    let box = M.bounds;
+    if (cityT) { const b = JSON.parse(cityT).features.map(f => bboxOf(f.geometry)).filter(Boolean); if (b.length) box = [Math.min(...b.map(x => x[0])), Math.min(...b.map(x => x[1])), Math.max(...b.map(x => x[2])), Math.max(...b.map(x => x[3]))]; }
+    const m = /#p=([^&]+)/.exec(location.hash);
+    if (!(m && LOTS.has(decodeURIComponent(m[1])))) map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: 40, duration: 0 });
+    if (m && selectLot(decodeURIComponent(m[1]), { fly: true })) { /* shared link */ }
+
+    map.on('click', e => {
+      const hits = map.queryRenderedFeatures(hitBox(e.point), { layers: clickLayers() });
+      if (hits.length) selectLot(hits[0].properties.id); else clearSelection();
+    });
+    let raf = 0;
+    map.on('mousemove', e => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; map.getCanvas().style.cursor = map.queryRenderedFeatures(hitBox(e.point), { layers: clickLayers() }).length ? 'pointer' : ''; });
+    });
+    addEventListener('hashchange', () => { const mm = /#p=([^&]+)/.exec(location.hash); if (mm) selectLot(decodeURIComponent(mm[1]), { fly: true }); });
+    setLoading('');
+  } catch (err) {
+    console.error(err);
+    setLoading('Sorry, the map data could not be loaded. Please try again in a moment.', true);
+  }
+}
+main();
+})();
+</script>
+</body>
+</html>
