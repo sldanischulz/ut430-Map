@@ -204,8 +204,7 @@ table.attrs tr:nth-child(odd){background:var(--stripe)}
         <img src="assets/dlba-logo.png" alt="Detroit Land Bank Authority" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo-fallback',textContent:this.alt}))">
       </div>
       <div class="allbar">
-        <button type="button" id="showAll" aria-label="Show all layers" title="Show all layers"></button>
-        <button type="button" id="hideAll" aria-label="Hide all layers" title="Hide all layers"></button>
+
       </div>
       <div class="sb-scroll">
       <div id="panels"></div>
@@ -794,10 +793,6 @@ function wireBasemapMenu() {
 }
 
 function wireChrome() {
-  $('#showAll').innerHTML = ICON.eye; $('#hideAll').innerHTML = ICON.eyeOff;
-  const setAll = on => { for (const k of [...vis.keys()]) { if (k.startsWith('admin:') && !SRC[k.slice(6) === 'city' ? 'city' : k.slice(6)]) continue; vis.set(k, on); } syncEyes(); applyMap(); };
-  $('#showAll').addEventListener('click', () => setAll(true));
-  $('#hideAll').addEventListener('click', () => setAll(false));
 
   const app = $('#app'), tab = $('#sbToggle');
   const setCollapsed = c => {
