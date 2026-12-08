@@ -16,7 +16,7 @@
  "files": {
   "lots": "lots.geojson.gz",
   "zoning_districts": "zoning_districts.geojson.gz",
-  "city_boundary": null,
+  "city_boundary": "city_boundary.geojson.gz",
   "overlays": null
  },
  "uses": [
