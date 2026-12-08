@@ -27,7 +27,9 @@ svg{display:block}
 /* ---------- sidebar ---------- */
 #sidebar{flex:0 0 var(--sbw);width:var(--sbw);background:#fff;overflow:hidden;transition:flex-basis .2s,width .2s;z-index:6}
 #app.collapsed #sidebar{flex-basis:0;width:0}
-.sb-inner{width:var(--sbw);height:100%;overflow-y:auto;display:flex;flex-direction:column;padding-bottom:12px}
+.sb-inner{width:var(--sbw);height:100%;overflow:hidden;display:flex;flex-direction:column}
+.sb-scroll{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;padding-bottom:12px}
+.brand,.allbar{flex:none}
 .brand{display:flex;align-items:center;justify-content:space-around;gap:12px;padding:18px 18px 8px;min-height:120px}
 .brand img{max-height:92px;max-width:46%;width:auto;height:auto}
 .logo-fallback{font-weight:600;color:#245;text-align:center;font-size:15px;line-height:1.25}
@@ -199,9 +201,13 @@ table.attrs tr:nth-child(odd){background:var(--stripe)}
         <img src="assets/dlba-logo.png" alt="Detroit Land Bank Authority" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo-fallback',textContent:this.alt}))">
       </div>
       <div class="allbar">
+        <button type="button" id="showAll" aria-label="Show all layers" title="Show all layers"></button>
+        <button type="button" id="hideAll" aria-label="Hide all layers" title="Hide all layers"></button>
       </div>
+      <div class="sb-scroll">
       <div id="panels"></div>
       <div class="credit">By Urban Tech UT430 @ U-M<br>Buildable areas are planning estimates from the zoning rules, not zoning approvals. Confirm with the City of Detroit before buying or building.</div>
+      </div>
     </div>
   </aside>
 
@@ -762,6 +768,10 @@ function wireBasemapMenu() {
 }
 
 function wireChrome() {
+  $('#showAll').innerHTML = ICON.eye; $('#hideAll').innerHTML = ICON.eyeOff;
+  const setAll = on => { for (const k of [...vis.keys()]) { if (k.startsWith('admin:') && !SRC[k.slice(6) === 'city' ? 'city' : k.slice(6)]) continue; vis.set(k, on); } syncEyes(); applyMap(); };
+  $('#showAll').addEventListener('click', () => setAll(true));
+  $('#hideAll').addEventListener('click', () => setAll(false));
 
   const app = $('#app'), tab = $('#sbToggle');
   const setCollapsed = c => {
