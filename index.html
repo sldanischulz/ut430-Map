@@ -166,6 +166,8 @@ table.attrs tr:nth-child(odd){background:var(--stripe)}
 .ucard dd{margin:0}
 .ucard .bad{color:#9a2b1e;font-weight:500}
 .ucard .good{color:#14663a;font-weight:500}
+.bu-img{display:block;width:100%;max-width:420px;height:auto;margin:10px auto 0;border:1px solid var(--line);border-radius:6px;background:#fff}
+.bu-sw{display:inline-block;width:15px;height:15px;border-radius:3px;margin-right:6px;vertical-align:-2px;border:1px solid rgba(0,0,0,.25)}
 .note{margin:12px 0 0;font-size:12.5px;color:var(--muted);line-height:1.45}
 
 #loading{position:absolute;inset:0;z-index:20;background:rgba(255,255,255,.86);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;font-size:17px;text-align:center;padding:24px}
@@ -204,7 +206,6 @@ table.attrs tr:nth-child(odd){background:var(--stripe)}
         <img src="assets/dlba-logo.png" alt="Detroit Land Bank Authority" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo-fallback',textContent:this.alt}))">
       </div>
       <div class="allbar">
-
       </div>
       <div class="sb-scroll">
       <div id="panels"></div>
@@ -357,6 +358,7 @@ let M = null;                       // manifest
 const LOTS = new Map();             // parcel id -> lot properties (+ bb = bounding box)
 const LOT_LIST = [];
 const RESULTS = {};                 // use key -> Map(parcel id -> that use's properties)
+const BU = {};                      // bundle use key -> { f: footprint props, b: buildable props }
 const SRC = {};                     // name -> blob url handed to MapLibre
 const vis = new Map();              // toggle id -> boolean
 const nodes = [];                   // sidebar rows that show an eye
@@ -416,6 +418,7 @@ function applyMap() {
     for (const part of ['fill', 'line']) { setVis(`b-${u.key}-${part}`, vis.get('use:' + u.key)); setFlt(`b-${u.key}-${part}`, flt); }
     if (u.footprint_file) for (const part of ['fill', 'line']) { setVis(`f-${u.key}-${part}`, vis.get('foot:' + u.key)); setFlt(`f-${u.key}-${part}`, flt); }
   }
+  if (M.bundle && SRC.bundle) for (const u of M.bundle.uses) for (const id of ['b-fill', 'b-line', 'f-fill', 'f-line']) setVis(`bl-${u.key}-${id}`, vis.get('bundle:' + u.key));
   updateCount();
 }
 
@@ -452,24 +455,36 @@ function addMapLayers() {
     add({ id: `f-${u.key}-line`, type: 'line', source: 'f-' + u.key, layout: hide, paint: { 'line-color': '#1c2630', 'line-width': 1 } });
   }
 
+  if (SRC.bundle) {
+    map.addSource('bundle', { type: 'geojson', data: SRC.bundle });
+    for (const u of M.bundle.uses) {                                   // buildable area first, footprint on top of it
+      const isB = ['==', ['get', 'g'], 'b'], isF = ['==', ['get', 'g'], 'f'], mine = ['==', ['get', 'u'], u.key];
+      add({ id: `bl-${u.key}-b-fill`, type: 'fill', source: 'bundle', layout: hide, filter: ['all', mine, isB], paint: { 'fill-color': u.buildable_color, 'fill-opacity': 0.45 } });
+      add({ id: `bl-${u.key}-b-line`, type: 'line', source: 'bundle', layout: hide, filter: ['all', mine, isB], paint: { 'line-color': u.footprint_color, 'line-width': 2, 'line-dasharray': [3, 2] } });
+      add({ id: `bl-${u.key}-f-fill`, type: 'fill', source: 'bundle', layout: hide, filter: ['all', mine, isF], paint: { 'fill-color': u.footprint_color, 'fill-opacity': 0.92 } });
+      add({ id: `bl-${u.key}-f-line`, type: 'line', source: 'bundle', layout: hide, filter: ['all', mine, isF], paint: { 'line-color': '#111111', 'line-width': 1.2 } });
+    }
+  }
+
   // highlight for the selected lot: the lot outline plus its buildable area for every use (even if that layer is switched off)
   const none = ['==', ['get', 'id'], ''];
   add({ id: 'sel-halo', type: 'line', source: 'lots', filter: none, paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.9 } });
   for (const u of M.uses) add({ id: 'sel-b-' + u.key, type: 'line', source: 'b-' + u.key, filter: none, paint: { 'line-color': u.color, 'line-width': 3, 'line-dasharray': [2, 1.4] } });
   add({ id: 'sel-lot', type: 'line', source: 'lots', filter: none, paint: { 'line-color': '#111111', 'line-width': 3 } });
+  if (SRC.bundle) add({ id: 'sel-bu', type: 'line', source: 'bundle', filter: none, paint: { 'line-color': '#ffffff', 'line-width': 4, 'line-opacity': 0.95 } });
 
   if (SRC.city) {
     map.addSource('city', { type: 'geojson', data: SRC.city });
     add({ id: 'city-line', type: 'line', source: 'city', paint: { 'line-color': '#000000', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.6, 14, 3] } });
   }
 }
-const clickLayers = () => ['lots-fill', ...M.uses.flatMap(u => [`b-${u.key}-fill`, `f-${u.key}-fill`])].filter(id => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
+const clickLayers = () => [...(M.bundle ? M.bundle.uses.flatMap(u => [`bl-${u.key}-f-fill`, `bl-${u.key}-b-fill`]) : []), 'lots-fill', ...M.uses.flatMap(u => [`b-${u.key}-fill`, `f-${u.key}-fill`])].filter(id => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
 const hitBox = pt => [[pt.x - 5, pt.y - 5], [pt.x + 5, pt.y + 5]];
 
 /* ======================================================================
    sidebar
    ====================================================================== */
-function toggleRow({ id, label, sub, color, line, lvl = 0, kids = null, details = null, disabled = false, open = false }) {
+function toggleRow({ id, label, sub, color, line, lvl = 0, kids = null, details = null, disabled = false, open = false, onToggle = null }) {
   const detId = 'd-' + id.replace(/\W+/g, '_');
   const chev = h('button', { type: 'button', class: 'chev' + (details != null || kids ? '' : ' ph'), 'aria-expanded': String(open), 'aria-label': `Show details for ${label}`, 'aria-controls': detId, html: ICON.chevR });
   const eye = h('button', { type: 'button', class: 'eye', 'aria-pressed': 'false', 'aria-label': `Show ${label} on the map`, disabled });
@@ -485,6 +500,7 @@ function toggleRow({ id, label, sub, color, line, lvl = 0, kids = null, details 
     if (kids) { const on = !kids.every(k => vis.get(k)); kids.forEach(k => vis.set(k, on)); }
     else vis.set(id, !vis.get(id));
     syncEyes(); applyMap();
+    if (onToggle) onToggle(!!vis.get(id));
   });
   return { row, body, node };
 }
@@ -563,6 +579,23 @@ function buildSidebar() {
 
   // --- Filters
   panels.append(accordion('Filters', [buildFilters()], false));
+
+  // --- Bundle Up (extra layer: model buildings drawn on the map)
+  if (M.bundle && SRC.bundle) {
+    const bu = [];
+    M.bundle.uses.forEach(u => {
+      if (!vis.has('bundle:' + u.key)) vis.set('bundle:' + u.key, false);
+      const det = [
+        h('div', { class: 'legend' }, h('span', { class: 'sw', style: `background:${u.footprint_color}` }), 'Building footprint'),
+        h('div', { class: 'legend' }, h('span', { class: 'sw', style: `background:${u.buildable_color}` }), 'Buildable area (dashed outline)'),
+        'Click either shape on the map to see its dimensions and a drawing of the model.'
+      ];
+      const r = toggleRow({ id: 'bundle:' + u.key, label: u.label, color: u.footprint_color, details: det,
+        onToggle: on => { if (on && u.bounds) map.fitBounds([[u.bounds[0], u.bounds[1]], [u.bounds[2], u.bounds[3]]], { padding: { top: 120, bottom: 160, left: 120, right: 120 }, maxZoom: 19, duration: reduceMotion ? 0 : 800 }); } });
+      bu.push(r.row, r.body);
+    });
+    panels.append(accordion('Bundle Up', bu, false));
+  }
   syncEyes();
 }
 
@@ -626,6 +659,7 @@ function selectLot(id, { fly = false } = {}) {
   selectedId = id;
   const sel = ['==', ['get', 'id'], id];
   for (const l of ['sel-halo', 'sel-lot', ...M.uses.map(u => 'sel-b-' + u.key)]) setFlt(l, sel);
+  setFlt('sel-bu', ['==', ['get', 'u'], '']);
   renderPopup(p);
   try { history.replaceState(null, '', '#p=' + encodeURIComponent(id)); } catch (e) { /* file:// */ }
   if (fly) zoomTo(p);
@@ -634,7 +668,7 @@ function selectLot(id, { fly = false } = {}) {
 function clearSelection() {
   selectedId = null;
   const none = ['==', ['get', 'id'], ''];
-  for (const l of ['sel-halo', 'sel-lot', ...M.uses.map(u => 'sel-b-' + u.key)]) setFlt(l, none);
+  for (const l of ['sel-halo', 'sel-lot', 'sel-bu', ...M.uses.map(u => 'sel-b-' + u.key)]) setFlt(l, none);
   $('#popup').hidden = true;
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* file:// */ }
 }
@@ -666,6 +700,31 @@ function renderPopup(p) {
   $('#popBtnCollapse').setAttribute('aria-expanded', 'true');
   $('#popup').hidden = false;
   $('#popBody').scrollTop = 0;
+}
+
+function selectBundle(p) {
+  const u = M.bundle && M.bundle.uses.find(x => x.key === p.u);
+  if (!u) return;
+  selectedId = null;
+  const none = ['==', ['get', 'id'], ''];
+  for (const l of ['sel-halo', 'sel-lot', ...M.uses.map(x => 'sel-b-' + x.key)]) setFlt(l, none);
+  setFlt('sel-bu', ['==', ['get', 'u'], u.key]);
+  const f = (BU[u.key] || {}).f || {}, b = (BU[u.key] || {}).b || {};
+  const rows = [
+    ['Shape clicked', p.g === 'f' ? 'Building footprint' : 'Buildable area'],
+    ['Front faces', f.fr], ['Front dimension', f.fd != null ? fmt1(f.fd) + ' ft' : ''], ['Side dimension', f.sd != null ? fmt1(f.sd) + ' ft' : ''],
+    ['Building footprint area', f.a != null ? fmt0(f.a) + ' sq ft' : ''], ['Buildable area', b.a != null ? fmt0(b.a) + ' sq ft' : ''],
+    ['Parcels combined', f.p || b.p]
+  ].filter(r => r[1] !== '' && r[1] != null);
+  $('#popTitle').textContent = 'Bundle Up - ' + u.full_label;
+  $('#popBody').replaceChildren(
+    h('button', { type: 'button', class: 'zoomto', html: ICON.zoom + '<span>Zoom to</span>', onclick: () => u.bounds && map.fitBounds([[u.bounds[0], u.bounds[1]], [u.bounds[2], u.bounds[3]]], { padding: { top: 100, left: 50, right: 50, bottom: Math.min(Math.round(innerHeight * 0.55), 480) }, maxZoom: 19.5, duration: reduceMotion ? 0 : 800 }) }),
+    h('table', { class: 'attrs' }, h('tbody', {}, rows.map(([k, v]) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, String(v)))))),
+    u.image ? h('img', { class: 'bu-img', src: u.image, alt: `Dimensioned drawing of the ${u.full_label}: plan view and front elevation`, loading: 'lazy', onerror: ev => ev.target.remove() }) : null,
+    h('p', { class: 'note' }, h('span', { class: 'bu-sw', style: `background:${u.footprint_color}` }), 'Building footprint ', h('span', { class: 'bu-sw', style: `background:${u.buildable_color};margin-left:10px` }), 'Buildable area'),
+    M.bundle.credit ? h('p', { class: 'note' }, M.bundle.credit) : null);
+  $('#popBody').hidden = false; $('#popBtnCollapse').setAttribute('aria-expanded', 'true');
+  $('#popup').hidden = false; $('#popBody').scrollTop = 0;
 }
 
 function useCard(u, p) {
@@ -859,6 +918,10 @@ async function main() {
       for (const f of JSON.parse(text).features) mp.set(f.properties.id, f.properties);
       if (footP[i]) { const ft = await footP[i]; if (ft) SRC['f-' + u.key] = blobUrl(ft); }
     }
+    if (M.bundle && M.bundle.file) {
+      const bt = await optional(M.bundle.file);
+      if (bt) { SRC.bundle = blobUrl(bt); for (const f of JSON.parse(bt).features) { const p = f.properties; (BU[p.u] ||= {})[p.g] = p; } }
+    }
     if (zoningT) SRC.zoning = blobUrl(zoningT);
     if (cityT) SRC.city = blobUrl(cityT);
     if (overlayT) SRC.overlays = blobUrl(overlayT);
@@ -880,7 +943,7 @@ async function main() {
 
     map.on('click', e => {
       const hits = map.queryRenderedFeatures(hitBox(e.point), { layers: clickLayers() });
-      if (hits.length) selectLot(hits[0].properties.id); else clearSelection();
+      if (!hits.length) clearSelection(); else if (hits[0].layer.id.startsWith('bl-')) selectBundle(hits[0].properties); else selectLot(hits[0].properties.id);
     });
     let raf = 0;
     map.on('mousemove', e => {
