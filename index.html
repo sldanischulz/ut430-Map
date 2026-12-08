@@ -120,6 +120,9 @@ svg{display:block}
 .maplibregl-ctrl-top-right{margin-top:96px}
 .maplibregl-ctrl-top-right .maplibregl-ctrl{margin-right:34px}
 
+#mtkAttr{position:absolute;right:8px;bottom:4px;z-index:8;background:rgba(255,255,255,.85);padding:1px 6px;font-size:12px;border-radius:3px}
+#mtkAttr[hidden]{display:none}
+#mtkAttr a{color:#245}
 #bm{position:absolute;right:24px;bottom:34px;z-index:8}
 #bmBtn{width:66px;height:66px;border:0;background:none;cursor:pointer;padding:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
 #bmBtn:hover{transform:translateY(-1px)}
@@ -201,7 +204,8 @@ table.attrs tr:nth-child(odd){background:var(--stripe)}
         <img src="assets/dlba-logo.png" alt="Detroit Land Bank Authority" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo-fallback',textContent:this.alt}))">
       </div>
       <div class="allbar">
-        
+        <button type="button" id="showAll" aria-label="Show all layers" title="Show all layers"></button>
+        <button type="button" id="hideAll" aria-label="Hide all layers" title="Hide all layers"></button>
       </div>
       <div class="sb-scroll">
       <div id="panels"></div>
@@ -224,6 +228,8 @@ table.attrs tr:nth-child(odd){background:var(--stripe)}
       </div>
       <ul id="sugg" role="listbox" aria-label="Matching addresses" hidden></ul>
     </form>
+
+    <div id="mtkAttr" hidden>© <a href="https://www.maptoolkit.org/" target="_blank" rel="noopener">Maptoolkit</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
 
     <div id="bm">
       <div id="bmMenu" hidden role="group" aria-label="Basemap"></div>
@@ -257,6 +263,13 @@ const CONFIG = {
   // Basemap: OpenStreetMap needs no key. For the cleaner gray CARTO maps used in the mock-ups, paste your free
   // CARTO key between the quotes (see the setup steps). Leave it empty and only OpenStreetMap is offered.
   cartoKey: '',
+  // MapTiler (optional): paste your MapTiler key here and change mapId to any style from cloud.maptiler.com/maps
+  maptilerKey: '',
+  maptilerMapId: 'streets-v4',
+  // Vector basemap style (MapLibre style JSON). Used as the default basemap when it loads; the raster ones stay in the menu.
+  // Maptoolkit's free licence covers educational / non-commercial use and requires its credit (shown bottom-right).
+  vectorStyleUrl: 'https://styles.maptoolkit.org/light.json',
+  vectorLabel: 'Light (Maptoolkit)',
   groupOrder: ['Residential', 'Commercial', 'Industrial', 'Other'],
   groupsOpenByDefault: ['Residential']      // which zone groups start switched on (as in the mock-ups)
 };
@@ -264,6 +277,11 @@ const CONFIG = {
 const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
 const CARTO_ATTR = OSM_ATTR + ' © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
 CONFIG.basemaps = [
+  ...(CONFIG.maptilerKey ? [
+    { id: 'maptiler', label: 'MapTiler', maxzoom: 20,
+      attribution: '© <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> ' + OSM_ATTR,
+      tiles: [`https://api.maptiler.com/maps/${CONFIG.maptilerMapId}/256/{z}/{x}/{y}.png?key=${CONFIG.maptilerKey}`] }
+  ] : []),
   ...(CONFIG.cartoKey ? [
     { id: 'light', label: 'Light', maxzoom: 20, attribution: CARTO_ATTR, tiles: [`https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png?key=${CONFIG.cartoKey}`] },
     { id: 'dark',  label: 'Dark',  maxzoom: 20, attribution: CARTO_ATTR, tiles: [`https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key=${CONFIG.cartoKey}`] }
@@ -754,19 +772,32 @@ function buildBasemaps() {
   });
   return { version: 8, sources, layers };
 }
+let VECTOR_IDS = [];
+function showBasemap(id) {
+  const isV = id === 'mtk';
+  VECTOR_IDS.forEach(l => map.getLayer(l) && map.setLayoutProperty(l, 'visibility', isV ? 'visible' : 'none'));
+  CONFIG.basemaps.forEach(x => map.getLayer('bm-' + x.id) && map.setLayoutProperty('bm-' + x.id, 'visibility', x.id === id ? 'visible' : 'none'));
+  $('#mtkAttr').hidden = !isV;
+}
 function wireBasemapMenu() {
   const menu = $('#bmMenu'), btn = $('#bmBtn');
   btn.innerHTML = ICON.layers;
   menu.append(h('strong', {}, 'Basemap'));
-  CONFIG.basemaps.forEach((b, i) => {
+  const opts = [...(VECTOR_IDS.length ? [{ id: 'mtk', label: CONFIG.vectorLabel }] : []), ...CONFIG.basemaps];
+  opts.forEach((b, i) => {
     const r = h('input', { type: 'radio', name: 'bm', value: b.id, checked: i === 0 });
-    r.addEventListener('change', () => CONFIG.basemaps.forEach(x => map.setLayoutProperty('bm-' + x.id, 'visibility', x.id === b.id ? 'visible' : 'none')));
+    r.addEventListener('change', () => showBasemap(b.id));
     menu.append(h('label', {}, r, b.label));
   });
+  $('#mtkAttr').hidden = !VECTOR_IDS.length;
   btn.addEventListener('click', () => { const o = menu.hidden; menu.hidden = !o; btn.setAttribute('aria-expanded', String(o)); });
 }
 
 function wireChrome() {
+  $('#showAll').innerHTML = ICON.eye; $('#hideAll').innerHTML = ICON.eyeOff;
+  const setAll = on => { for (const k of [...vis.keys()]) { if (k.startsWith('admin:') && !SRC[k.slice(6) === 'city' ? 'city' : k.slice(6)]) continue; vis.set(k, on); } syncEyes(); applyMap(); };
+  $('#showAll').addEventListener('click', () => setAll(true));
+  $('#hideAll').addEventListener('click', () => setAll(false));
 
   const app = $('#app'), tab = $('#sbToggle');
   const setCollapsed = c => {
@@ -788,7 +819,19 @@ function wireChrome() {
 async function main() {
   if (typeof maplibregl === 'undefined') { setLoading('The map library could not be loaded. Check your internet connection and reload.', true); return; }
 
-  map = new maplibregl.Map({ container: 'map', style: buildBasemaps(), center: CONFIG.view.center, zoom: CONFIG.view.zoom, attributionControl: false, dragRotate: false, pitchWithRotate: false, maxZoom: 20 });
+  let style = buildBasemaps();
+  if (CONFIG.vectorStyleUrl) {                                    // optional vector basemap: loaded under our data layers
+    try {
+      const r = await fetch(CONFIG.vectorStyleUrl);
+      if (r.ok) {
+        const v = await r.json();
+        const rasters = style.layers.map(l => ({ ...l, layout: { visibility: 'none' } }));
+        style = { ...v, sources: { ...v.sources, ...style.sources }, layers: [...rasters, ...v.layers] };
+        VECTOR_IDS = v.layers.map(l => l.id);
+      }
+    } catch (e) { console.warn('Vector basemap not loaded, using raster basemaps:', e.message); }
+  }
+  map = new maplibregl.Map({ container: 'map', style, center: CONFIG.view.center, zoom: CONFIG.view.zoom, attributionControl: false, dragRotate: false, pitchWithRotate: false, maxZoom: 20 });
   map.touchZoomRotate.disableRotation();
   map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
