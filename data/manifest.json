@@ -16,7 +16,7 @@
  "files": {
   "lots": "lots.geojson.gz",
   "zoning_districts": "zoning_districts.geojson.gz",
-  "city_boundary": "city_boundary.geojson.gz",
+  "city_boundary": null,
   "overlays": null
  },
  "uses": [
@@ -117,5 +117,53 @@
   "conditional",
   "not listed"
  ],
- "property_classes": {}
+ "property_classes": {},
+ "bundle": {
+  "file": "bundle_up.geojson.gz",
+  "credit": "Concept model from another project group.",
+  "uses": [
+   {
+    "key": "bu_single_family_model",
+    "label": "Single-Family",
+    "full_label": "Single-Family Model",
+    "footprint_color": "#c2410c",
+    "buildable_color": "#fdba74",
+    "image": "assets/bundle-single-family.png",
+    "bounds": [
+     -83.003434,
+     42.361799,
+     -83.003168,
+     42.362001
+    ]
+   },
+   {
+    "key": "bu_duplex_model",
+    "label": "Duplex",
+    "full_label": "Duplex Model",
+    "footprint_color": "#0e7490",
+    "buildable_color": "#67e8f9",
+    "image": "assets/bundle-duplex.png",
+    "bounds": [
+     -83.003476,
+     42.361813,
+     -83.003178,
+     42.362059
+    ]
+   },
+   {
+    "key": "bu_fourplex_model",
+    "label": "Fourplex",
+    "full_label": "Fourplex Model",
+    "footprint_color": "#4d7c0f",
+    "buildable_color": "#bef264",
+    "image": "assets/bundle-fourplex.png",
+    "bounds": [
+     -83.003476,
+     42.361813,
+     -83.003178,
+     42.362059
+    ]
+   }
+  ]
+ }
 }
