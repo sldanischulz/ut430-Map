@@ -209,7 +209,7 @@ table.attrs tr:nth-child(odd){background:var(--stripe)}
       </div>
       <div class="sb-scroll">
       <div id="panels"></div>
-      <div class="credit">By Urban Tech UT430 @ U-M<br>Buildable areas are planning estimates from the zoning rules, not zoning approvals. Confirm with the City of Detroit before buying or building.</div>
+      <div class="credit">By Urban Tech UT430 @ U-M<br>Jack Bernard, Danielle Schulz, Maggie Scott<br><br>Buildable areas are planning estimates from the zoning rules, not zoning approvals. Confirm with the City of Detroit before buying or building.</div>
       </div>
     </div>
   </aside>
@@ -587,8 +587,7 @@ function buildSidebar() {
       if (!vis.has('bundle:' + u.key)) vis.set('bundle:' + u.key, false);
       const det = [
         h('div', { class: 'legend' }, h('span', { class: 'sw', style: `background:${u.footprint_color}` }), 'Building footprint'),
-        h('div', { class: 'legend' }, h('span', { class: 'sw', style: `background:${u.buildable_color}` }), 'Buildable area (dashed outline)'),
-        'Click either shape on the map to see its dimensions and a drawing of the model.'
+        h('div', { class: 'legend' }, h('span', { class: 'sw', style: `background:${u.buildable_color}` }), 'Buildable area (dashed outline)')
       ];
       const r = toggleRow({ id: 'bundle:' + u.key, label: u.label, color: u.footprint_color, details: det,
         onToggle: on => { if (on && u.bounds) map.fitBounds([[u.bounds[0], u.bounds[1]], [u.bounds[2], u.bounds[3]]], { padding: { top: 120, bottom: 160, left: 120, right: 120 }, maxZoom: 19, duration: reduceMotion ? 0 : 800 }); } });

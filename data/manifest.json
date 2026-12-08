@@ -120,7 +120,7 @@
  "property_classes": {},
  "bundle": {
   "file": "bundle_up.geojson.gz",
-  "credit": "Concept model from another project group.",
+  "credit": "Concept model by Laura Matos",
   "uses": [
    {
     "key": "bu_single_family_model",
